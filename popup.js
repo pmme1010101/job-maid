@@ -1168,11 +1168,15 @@ async function callClaude(prompt, apikey, model) {
 
   if (!response.ok) {
     const err = await response.json().catch(() => ({}));
-    throw new Error(err.error?.message || err.message || `Claude API error: ${response.status}`);
+    // Keep Anthropic's error type (e.g. not_found_error, overloaded_error) so
+    // ai-models.js can tell a retired model or busy server from a bad key.
+    const type = err.error?.type ? `${err.error.type}: ` : '';
+    throw new Error(type + (err.error?.message || err.message || `Claude API error: ${response.status}`) + ` (${response.status})`);
   }
 
   const data = await response.json();
-  return data.content?.[0]?.text || 'No response generated.';
+  const text = (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+  return text || 'No response generated.';
 }
 
 function stripCodeFences(text) {

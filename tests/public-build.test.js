@@ -192,3 +192,14 @@ test('a busy Gemini model falls back to the next one, and busy is not a bad key'
   assert.equal(M.isBadKey(new Error('API key not valid. Please pass a valid API key.')), true);
   await assert.rejects(M.run('gemini', { apikey: 'k', model: '' }, '', async () => { throw new Error('API key not valid'); }), /API key not valid/);
 });
+
+test('Anthropic error types are recognised (retired model, busy, bad key)', () => {
+  const ctx = vm.createContext({});
+  vm.runInContext(read('ai-models.js'), ctx);
+  const M = ctx.JobMaidModels;
+  assert.equal(M.isMissingModel(new Error('not_found_error: model: claude-old (404)')), true);
+  assert.equal(M.isBusy(new Error('overloaded_error: Overloaded (529)')), true);
+  assert.equal(M.isBusy(new Error('rate_limit_error: Number of requests has exceeded your rate limit (429)')), true);
+  assert.equal(M.isBadKey(new Error('authentication_error: invalid x-api-key (401)')), true);
+  assert.equal(M.isBadKey(new Error('overloaded_error: Overloaded (529)')), false);
+});

@@ -188,8 +188,9 @@ async function callClaude(prompt, apikey, model) {
   });
   if (!res.ok) {
     const e = await res.json().catch(() => ({}));
-    throw new Error(e.error?.message || e.message || `Claude ${res.status}`);
+    const type = e.error?.type ? `${e.error.type}: ` : '';
+    throw new Error(type + (e.error?.message || e.message || `Claude ${res.status}`) + ` (${res.status})`);
   }
   const data = await res.json();
-  return data.content?.[0]?.text || data.choices?.[0]?.message?.content || '';
+  return (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
 }
