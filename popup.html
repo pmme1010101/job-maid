@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Job Maid Public</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="logo">
+        <span class="logo-icon">👩‍💼</span>
+        <span class="logo-text">Job Maid <span style="background:#e9f8f1;color:#108a6a;border:1px solid #9fdcc4;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:700;vertical-align:middle">PUBLIC</span></span>
+      </div>
+      <div class="status" id="status"></div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab active" data-tab="autofill">📝 Auto-Fill</button>
+      <button class="tab" data-tab="tracker">📋 Tracker</button>
+      <button class="tab" data-tab="profile">👤 Profile</button>
+      <button class="tab" data-tab="settings">⚙️ Settings</button>
+    </nav>
+
+    <!-- Shared hidden file inputs (used by both tabs) -->
+    <input type="file" id="file-resume" accept=".md,.markdown,.txt,.pdf,.doc,.docx" style="display:none">
+    <input type="file" id="file-jd" accept=".txt,.md,.markdown" style="display:none">
+
+    <!-- AUTO-FILL TAB -->
+    <div class="tab-content active" id="tab-autofill">
+      <p class="hint" style="padding:12px">Welcome! Choose your PDF resume below — Job Maid fills your Profile from it. Check the Profile tab before auto-filling.</p>
+      <div class="section">
+        <div class="upload-box">
+          <p class="hint active-resume-status"></p>
+          <button class="btn btn-secondary btn-full" id="btn-choose-resume-autofill">📄 Choose / Replace PDF Resume</button>
+          <p class="hint" id="profile-from-resume-status" role="status"></p>
+          <button class="btn btn-secondary btn-full" id="btn-upload-resume-page">⬆️ Upload Saved Resume to This Page</button>
+          <p class="hint" style="margin-top:4px">Step 1 reads and stores the PDF so Auto-Fill can use its jobs, education and languages. Step 2 uploads the saved file to the current page only when you explicitly click it. Auto-Fill never uploads files.</p>
+        </div>
+        <div class="ai-key-card" id="ai-key-card" hidden>
+          <div class="ai-key-head">
+            <strong>🔑 Let AI fill your work experience too</strong>
+            <button type="button" class="link-btn" id="ai-key-collapse">Not now</button>
+          </div>
+          <div id="ai-key-body">
+            <p class="hint">Without a key, Job Maid fills your basic info and education. With a Google Gemini key (free tier available), it also reads every job — company, title, dates and bullet points — and can write cover letters.</p>
+            <ol class="ai-key-steps">
+              <li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Open Google AI Studio ↗</a> and sign in with your Google account.</li>
+              <li>Click <b>Create API key</b> and copy it.</li>
+              <li>Paste it here:</li>
+            </ol>
+            <input type="password" id="ai-key-input" placeholder="Paste your Gemini API key" autocomplete="off">
+            <button class="btn btn-primary btn-full" id="ai-key-save">Save key &amp; read my resume</button>
+            <p class="hint" id="ai-key-status" role="status"></p>
+            <p class="hint">The key stays in this browser. Your resume text is sent to Google only when AI reads it. Prefer Claude? Set it up in <a href="#" id="ai-key-open-settings">Settings</a>.</p>
+          </div>
+        </div>
+        <button class="btn btn-accent btn-full" id="btn-fill-all">⚡ Auto-Fill This Page</button>
+        <div class="upload-box">
+          <button class="btn btn-secondary btn-full" id="btn-upload-jd">📎 Upload Job Description (.txt / .md)</button>
+          <textarea id="autofill-jd" rows="4" placeholder="Or paste the (revised) job description here — used so open-ended answers (why you're a good fit, etc.) target THIS role."></textarea>
+          <p class="hint jd-status">No JD set — open-ended answers use the resume only.</p>
+        </div>
+        <div class="upload-box cover-letter-box">
+          <h3>✉️ Cover Letter / Message to Hiring Team</h3>
+          <p class="hint">Uses your selected PDF resume and this job's role and requirements. Review the draft before submitting it.</p>
+          <button class="btn btn-secondary btn-full" id="btn-letter-read-jd">🔎 Detect Job &amp; JD from Open Tabs</button>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="letter-role">Role</label>
+              <input type="text" id="letter-role" placeholder="e.g. Digital Manager">
+            </div>
+            <div class="form-group">
+              <label for="letter-company">Company</label>
+              <input type="text" id="letter-company" placeholder="e.g. Audemars Piguet">
+            </div>
+          </div>
+          <details id="letter-jd-details">
+            <summary>Review job description used for this letter</summary>
+            <textarea id="letter-jd" rows="6" placeholder="Job Maid will try to detect the JD. Paste it here if the posting is unavailable."></textarea>
+          </details>
+          <p class="hint" id="letter-context-status"></p>
+          <div class="form-group">
+            <label for="letter-resume-source">Resume source</label>
+            <select id="letter-resume-source">
+              <option value="pdf">Selected PDF resume</option>
+              <option value="profile">Base resume in Profile</option>
+            </select>
+          </div>
+          <p class="hint" id="letter-source-status"></p>
+          <button class="btn btn-accent btn-full" id="btn-generate-letter">✨ Generate Cover Letter</button>
+          <p class="hint" id="letter-status" role="status"></p>
+          <label for="letter-message">Short message to the hiring team (copy/paste)</label>
+          <textarea id="letter-message" rows="7" placeholder="A concise message will appear here. You can edit it before copying."></textarea>
+          <label for="letter-text">Full cover letter (for PDF)</label>
+          <textarea id="letter-text" rows="11" placeholder="The full cover letter will appear here. You can edit it before downloading."></textarea>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="btn-copy-letter">📋 Copy Message</button>
+            <button class="btn btn-secondary" id="btn-export-letter">📄 Download PDF</button>
+          </div>
+          <p class="hint">Changing the job or resume does not rewrite an existing draft. Click Generate again for a new version. Nothing is uploaded automatically.</p>
+        </div>
+        <p class="hint">Anything Job Maid is unsure about pops up in a panel on the page for you to fill — your answers are saved for next time.</p>
+        <button class="btn btn-secondary btn-full" id="btn-detect-fields">🔍 Detect Form Fields (preview only)</button>
+        <div id="detected-fields" style="display:none">
+          <label>Detected Fields:</label>
+          <div id="fields-list" class="fields-list"></div>
+        </div>
+        <div id="fill-status" style="display:none" class="fill-status"></div>
+      </div>
+    </div>
+
+    <!-- TRACKER TAB -->
+    <div class="tab-content" id="tab-tracker">
+      <div class="section">
+        <p class="hint">Every time you Auto-Fill a job page, it's logged here. Company &amp; title are auto-detected — edit any cell, update the status, or delete a row.</p>
+        <input type="text" id="tracker-search" class="tracker-search" placeholder="🔍 Search by company or role…" autocomplete="off">
+        <div class="btn-row">
+          <button class="btn btn-secondary" id="btn-export-tracker">📤 Export CSV</button>
+          <button class="btn btn-secondary" id="btn-clear-tracker">🗑️ Clear all</button>
+        </div>
+        <div id="tracker-count" class="hint"></div>
+        <div id="tracker-list"></div>
+      </div>
+    </div>
+
+    <!-- PROFILE TAB -->
+    <div class="tab-content" id="tab-profile">
+      <div class="section">
+        <h3>Personal Info</h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>First Name</label>
+            <input type="text" id="prof-firstname" placeholder="Enter your own information">
+          </div>
+          <div class="form-group">
+            <label>Last Name</label>
+            <input type="text" id="prof-lastname" placeholder="Enter your own information">
+          </div>
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" id="prof-email" placeholder="email@gmail.com">
+          </div>
+          <div class="form-group">
+            <label>Phone (full)</label>
+            <input type="text" id="prof-phone" placeholder="Enter your own information">
+          </div>
+          <div class="form-group">
+            <label>Country Code</label>
+            <input type="text" id="prof-country-code" placeholder="Enter your own information">
+          </div>
+          <div class="form-group">
+            <label>Phone Device Type</label>
+            <select id="prof-phone-device">
+              <option value="">— Select / leave blank —</option>
+              <option value="手机">手机 / Mobile</option>
+              <option value="座机">座机 / Landline</option>
+              <option value="工作">工作 / Work</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Birthday</label>
+            <input type="date" id="prof-birthday">
+          </div>
+          <div class="form-group">
+            <label>Source / Channel</label>
+            <select id="prof-source">
+              <option value="">— Select / leave blank —</option>
+              <option value="LinkedIn">LinkedIn / 领英</option>
+              <option value="Recruiter">Recruiter / 猎头</option>
+              <option value="Company Website">Company Website / 公司官网</option>
+              <option value="Referral">Referral / 推荐</option>
+              <option value="Job Board">Job Board / 招聘网站</option>
+              <option value="Other">Other / 其他</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Gender</label>
+            <select id="prof-gender">
+              <option value="">Select</option>
+              <option value="Female">Female</option>
+              <option value="Male">Male</option>
+              <option value="Non-binary">Non-binary</option>
+              <option value="Prefer not to say">Prefer not to say</option>
+            </select>
+          </div>
+          <div class="form-group full-width">
+            <label>Address Line 1</label>
+            <input type="text" id="prof-address1" placeholder="Street address">
+          </div>
+          <div class="form-group">
+            <label>Address Line 2</label>
+            <input type="text" id="prof-address2" placeholder="Apt, unit, etc.">
+          </div>
+          <div class="form-group">
+            <label>City</label>
+            <input type="text" id="prof-city" placeholder="Enter your own information">
+          </div>
+          <div class="form-group">
+            <label>Country</label>
+            <input type="text" id="prof-country" placeholder="Enter your own information">
+          </div>
+          <div class="form-group">
+            <label>Postal Code</label>
+            <input type="text" id="prof-postal" placeholder="Enter your own information">
+          </div>
+          <div class="form-group">
+            <label>LinkedIn URL</label>
+            <input type="text" id="prof-linkedin" placeholder="linkedin.com/in/...">
+          </div>
+          <div class="form-group">
+            <label>Portfolio URL</label>
+            <input type="text" id="prof-portfolio" placeholder="Optional">
+          </div>
+        </div>
+
+        <h3>Employment Info</h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Ethnicity</label>
+            <input type="text" id="prof-ethnicity" placeholder="Enter your own information">
+          </div>
+          <div class="form-group">
+            <label>Nationality</label>
+            <input type="text" id="prof-nationality" placeholder="Enter your own information">
+          </div>
+          <div class="form-group">
+            <label>US Work Auth?</label>
+            <select id="prof-us-auth">
+              <option value="">— Select / leave blank —</option>
+              <option value="Yes">Yes</option>
+              <option value="No">No</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Canada Work Auth?</label>
+            <select id="prof-ca-auth">
+              <option value="">— Select / leave blank —</option>
+              <option value="Yes">Yes</option>
+              <option value="No">No</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>UK Work Auth?</label>
+            <select id="prof-uk-auth">
+              <option value="">— Select / leave blank —</option>
+              <option value="Yes">Yes</option>
+              <option value="No">No</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Need Sponsorship?</label>
+            <select id="prof-sponsorship">
+              <option value="">— Select / leave blank —</option>
+              <option value="No">No</option>
+              <option value="Yes">Yes</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Disability?</label>
+            <select id="prof-disability">
+              <option value="">— Select / leave blank —</option>
+              <option value="No">No</option>
+              <option value="Yes">Yes</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Veteran?</label>
+            <select id="prof-veteran">
+              <option value="">— Select / leave blank —</option>
+              <option value="No">No</option>
+              <option value="Yes">Yes</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>LGBTQ+?</label>
+            <select id="prof-lgbtq">
+              <option value="">— Select / leave blank —</option>
+              <option value="Yes">Yes</option>
+              <option value="No">No</option>
+              <option value="Prefer not to say">Prefer not to say</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Marital Status</label>
+            <select id="prof-marital">
+              <option value="">— Select / leave blank —</option>
+              <option value="Single">Single / 未婚</option>
+              <option value="Married">Married / 已婚</option>
+              <option value="Divorced">Divorced / 离异</option>
+              <option value="Prefer not to say">Prefer not to say</option>
+            </select>
+          </div>
+        </div>
+
+        <h3>Chinese Forms (optional / opt-in)</h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Hukou (户籍)</label>
+            <input type="text" id="prof-hukou" placeholder="Enter your own information">
+          </div>
+          <div class="form-group">
+            <label>Place of Birth</label>
+            <input type="text" id="prof-place-of-birth" placeholder="Enter your own information">
+          </div>
+          <div class="form-group">
+            <label>WeChat ID</label>
+            <input type="text" id="prof-wechat" placeholder="Enter your own information">
+          </div>
+          <div class="form-group">
+            <label>ID Type</label>
+            <select id="prof-id-type">
+              <option value="">— select —</option>
+              <option value="身份证">身份证 / National ID</option>
+              <option value="护照">护照 / Passport</option>
+            </select>
+          </div>
+          <div class="form-group full-width">
+            <label>ID Number (sensitive — leave blank to skip)</label>
+            <input type="text" id="prof-id-number" placeholder="Leave blank to skip auto-fill">
+          </div>
+        </div>
+
+        <h3>Education</h3>
+        <div class="form-grid">
+          <div class="form-group full-width">
+            <label>School 1 (Most Recent)</label>
+            <input type="text" id="prof-edu1-school" placeholder="University name">
+          </div>
+          <div class="form-group">
+            <label>Degree</label>
+            <input type="text" id="prof-edu1-degree" placeholder="Master's, MBA">
+          </div>
+          <div class="form-group">
+            <label>Major / Field of Study</label>
+            <input type="text" id="prof-edu1-major" placeholder="Enter your own information">
+          </div>
+          <div class="form-group full-width">
+            <label>Dates</label>
+            <input type="text" id="prof-edu1-dates" placeholder="Enter your own information">
+          </div>
+          <div class="form-group full-width">
+            <label>School 2</label>
+            <input type="text" id="prof-edu2-school" placeholder="University name">
+          </div>
+          <div class="form-group">
+            <label>Degree</label>
+            <input type="text" id="prof-edu2-degree" placeholder="Bachelor's">
+          </div>
+          <div class="form-group">
+            <label>Major / Field of Study</label>
+            <input type="text" id="prof-edu2-major" placeholder="Enter your own information">
+          </div>
+          <div class="form-group full-width">
+            <label>Dates</label>
+            <input type="text" id="prof-edu2-dates" placeholder="Enter your own information">
+          </div>
+          <div class="form-group">
+            <label>Graduation Year</label>
+            <input type="text" id="prof-graduation-year" placeholder="Enter your own information">
+          </div>
+          <div class="form-group">
+            <label>GPA</label>
+            <input type="text" id="prof-gpa" placeholder="(optional)">
+          </div>
+        </div>
+
+        <h3>Work Status</h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Has Work Experience</label>
+            <select id="prof-has-experience">
+              <option value="">— Select / leave blank —</option>
+              <option value="Yes">Yes / 是</option>
+              <option value="No">No / 否</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Years of Experience</label>
+            <input type="text" id="prof-years-experience" placeholder="Enter your own information">
+          </div>
+          <div class="form-group">
+            <label>Current Company</label>
+            <input type="text" id="prof-current-company" placeholder="Enter your own information">
+          </div>
+          <div class="form-group">
+            <label>Current Title</label>
+            <input type="text" id="prof-current-title" placeholder="Enter your own information">
+          </div>
+          <div class="form-group">
+            <label>Notice Period</label>
+            <input type="text" id="prof-notice-period" placeholder="Enter your own information">
+          </div>
+          <div class="form-group">
+            <label>Expected Salary (gross/year)</label>
+            <input type="text" id="prof-expected-salary" placeholder="e.g. 400000 CNY">
+          </div>
+          <div class="form-group">
+            <label>Current Salary (optional)</label>
+            <input type="text" id="prof-current-salary" placeholder="leave blank to skip">
+          </div>
+          <div class="form-group">
+            <label>Previously employed at target?</label>
+            <select id="prof-prev-employed-target">
+              <option value="">— Select / leave blank —</option>
+              <option value="No">No / 否</option>
+              <option value="Yes">Yes / 是</option>
+            </select>
+          </div>
+        </div>
+
+        <h3>Work History (most recent first)</h3>
+        <p class="hint">Used when a form has multiple work-experience rows.</p>
+        <p class="hint ai-key-nudge" hidden>Want this filled from your resume automatically? <a href="#" class="open-ai-key">Add an AI key →</a></p>
+
+        <h4 style="margin-top:8px;font-size:12px;color:#6c5ce7">Job 1 (most recent)</h4>
+        <div class="form-grid">
+          <div class="form-group full-width"><label>Company</label><input type="text" id="prof-job1-company"></div>
+          <div class="form-group full-width"><label>Title</label><input type="text" id="prof-job1-title"></div>
+          <div class="form-group"><label>Start (YYYY-MM)</label><input type="text" id="prof-job1-start" placeholder="Enter your own information"></div>
+          <div class="form-group"><label>End (YYYY-MM)</label><input type="text" id="prof-job1-end" placeholder="Enter your own information"></div>
+          <div class="form-group"><label>Location</label><input type="text" id="prof-job1-location"></div>
+          <div class="form-group"><label>Type</label><input type="text" id="prof-job1-type" placeholder="Full-Time"></div>
+          <div class="form-group full-width"><label>Description</label><textarea id="prof-job1-description" rows="2"></textarea></div>
+        </div>
+
+        <h4 style="margin-top:8px;font-size:12px;color:#6c5ce7">Job 2</h4>
+        <div class="form-grid">
+          <div class="form-group full-width"><label>Company</label><input type="text" id="prof-job2-company"></div>
+          <div class="form-group full-width"><label>Title</label><input type="text" id="prof-job2-title"></div>
+          <div class="form-group"><label>Start</label><input type="text" id="prof-job2-start"></div>
+          <div class="form-group"><label>End</label><input type="text" id="prof-job2-end"></div>
+          <div class="form-group"><label>Location</label><input type="text" id="prof-job2-location"></div>
+          <div class="form-group"><label>Type</label><input type="text" id="prof-job2-type"></div>
+          <div class="form-group full-width"><label>Description</label><textarea id="prof-job2-description" rows="2"></textarea></div>
+        </div>
+
+        <h4 style="margin-top:8px;font-size:12px;color:#6c5ce7">Job 3</h4>
+        <div class="form-grid">
+          <div class="form-group full-width"><label>Company</label><input type="text" id="prof-job3-company"></div>
+          <div class="form-group full-width"><label>Title</label><input type="text" id="prof-job3-title"></div>
+          <div class="form-group"><label>Start</label><input type="text" id="prof-job3-start"></div>
+          <div class="form-group"><label>End</label><input type="text" id="prof-job3-end"></div>
+          <div class="form-group"><label>Location</label><input type="text" id="prof-job3-location"></div>
+          <div class="form-group"><label>Type</label><input type="text" id="prof-job3-type"></div>
+          <div class="form-group full-width"><label>Description</label><textarea id="prof-job3-description" rows="2"></textarea></div>
+        </div>
+
+        <h4 style="margin-top:8px;font-size:12px;color:#6c5ce7">Job 4</h4>
+        <div class="form-grid">
+          <div class="form-group full-width"><label>Company</label><input type="text" id="prof-job4-company"></div>
+          <div class="form-group full-width"><label>Title</label><input type="text" id="prof-job4-title"></div>
+          <div class="form-group"><label>Start</label><input type="text" id="prof-job4-start"></div>
+          <div class="form-group"><label>End</label><input type="text" id="prof-job4-end"></div>
+          <div class="form-group"><label>Location</label><input type="text" id="prof-job4-location"></div>
+          <div class="form-group"><label>Type</label><input type="text" id="prof-job4-type"></div>
+          <div class="form-group full-width"><label>Description</label><textarea id="prof-job4-description" rows="2"></textarea></div>
+        </div>
+
+        <h3>Languages</h3>
+        <p class="hint">Used when a form has +Add language rows.</p>
+        <div class="form-grid">
+          <div class="form-group full-width">
+            <label>Free-text summary (single-input forms)</label>
+            <input type="text" id="prof-languages" placeholder="Enter your own information">
+          </div>
+        </div>
+
+        <h4 style="margin-top:8px;font-size:12px;color:#6c5ce7">Language 1</h4>
+        <div class="form-grid">
+          <div class="form-group"><label>Language</label>
+            <select id="prof-lang1-name">
+              <option value="">— Select / leave blank —</option>
+              <option value="English">English / 英语</option>
+              <option value="Chinese">Chinese / 中文</option>
+              <option value="French">French / 法语</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Overall</label>
+            <select id="prof-lang1-overall">
+              <option value="">— Select / leave blank —</option>
+              <option value="Proficient">Proficient / 精通</option>
+              <option value="Native">Native / 母语</option>
+              <option value="Fluent">Fluent / 流利</option>
+              <option value="Conversational">Conversational / 会话流利</option>
+              <option value="Professional">Professional / 工作熟练</option>
+              <option value="Intermediate">Intermediate / 中级</option>
+              <option value="Basic">Basic / 基础</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Reading</label>
+            <select id="prof-lang1-reading">
+              <option value="">— Select / leave blank —</option>
+              <option value="Proficient">Proficient / 精通</option>
+              <option value="Native">Native / 母语</option>
+              <option value="Fluent">Fluent / 流利</option>
+              <option value="Conversational">Conversational</option>
+              <option value="Professional">Professional / 工作熟练</option>
+              <option value="Intermediate">Intermediate / 中级</option>
+              <option value="Basic">Basic / 基础</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Writing</label>
+            <select id="prof-lang1-writing">
+              <option value="">— Select / leave blank —</option>
+              <option value="Proficient">Proficient / 精通</option>
+              <option value="Native">Native / 母语</option>
+              <option value="Fluent">Fluent / 流利</option>
+              <option value="Conversational">Conversational</option>
+              <option value="Professional">Professional / 工作熟练</option>
+              <option value="Intermediate">Intermediate / 中级</option>
+              <option value="Basic">Basic / 基础</option>
+            </select>
+          </div>
+          <div class="form-group full-width"><label>Speaking</label>
+            <select id="prof-lang1-speaking">
+              <option value="">— Select / leave blank —</option>
+              <option value="Proficient">Proficient / 精通</option>
+              <option value="Native">Native / 母语</option>
+              <option value="Fluent">Fluent / 流利</option>
+              <option value="Conversational">Conversational</option>
+              <option value="Professional">Professional / 工作熟练</option>
+              <option value="Intermediate">Intermediate / 中级</option>
+              <option value="Basic">Basic / 基础</option>
+            </select>
+          </div>
+        </div>
+
+        <h4 style="margin-top:8px;font-size:12px;color:#6c5ce7">Language 2</h4>
+        <div class="form-grid">
+          <div class="form-group"><label>Language</label>
+            <select id="prof-lang2-name">
+              <option value="">— none —</option>
+              <option value="Chinese">Chinese / 中文</option>
+              <option value="English">English / 英语</option>
+              <option value="French">French / 法语</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Overall</label>
+            <select id="prof-lang2-overall">
+              <option value="">— Select / leave blank —</option>
+              <option value="Native">Native / 母语</option>
+              <option value="Proficient">Proficient / 精通</option>
+              <option value="Fluent">Fluent / 流利</option>
+              <option value="Conversational">Conversational</option>
+              <option value="Professional">Professional / 工作熟练</option>
+              <option value="Intermediate">Intermediate / 中级</option>
+              <option value="Basic">Basic / 基础</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Reading</label>
+            <select id="prof-lang2-reading">
+              <option value="">— Select / leave blank —</option>
+              <option value="Native">Native / 母语</option>
+              <option value="Proficient">Proficient / 精通</option>
+              <option value="Fluent">Fluent / 流利</option>
+              <option value="Conversational">Conversational</option>
+              <option value="Professional">Professional / 工作熟练</option>
+              <option value="Intermediate">Intermediate / 中级</option>
+              <option value="Basic">Basic / 基础</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Writing</label>
+            <select id="prof-lang2-writing">
+              <option value="">— Select / leave blank —</option>
+              <option value="Native">Native / 母语</option>
+              <option value="Proficient">Proficient / 精通</option>
+              <option value="Fluent">Fluent / 流利</option>
+              <option value="Conversational">Conversational</option>
+              <option value="Professional">Professional / 工作熟练</option>
+              <option value="Intermediate">Intermediate / 中级</option>
+              <option value="Basic">Basic / 基础</option>
+            </select>
+          </div>
+          <div class="form-group full-width"><label>Speaking</label>
+            <select id="prof-lang2-speaking">
+              <option value="">— Select / leave blank —</option>
+              <option value="Native">Native / 母语</option>
+              <option value="Proficient">Proficient / 精通</option>
+              <option value="Fluent">Fluent / 流利</option>
+              <option value="Conversational">Conversational</option>
+              <option value="Professional">Professional / 工作熟练</option>
+              <option value="Intermediate">Intermediate / 中级</option>
+              <option value="Basic">Basic / 基础</option>
+            </select>
+          </div>
+        </div>
+
+        <h4 style="margin-top:8px;font-size:12px;color:#6c5ce7">Language 3</h4>
+        <div class="form-grid">
+          <div class="form-group"><label>Language</label>
+            <select id="prof-lang3-name">
+              <option value="">— none —</option>
+              <option value="French">French / 法语</option>
+              <option value="English">English / 英语</option>
+              <option value="Chinese">Chinese / 中文</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Overall</label>
+            <select id="prof-lang3-overall">
+              <option value="">— Select / leave blank —</option>
+              <option value="Conversational">Conversational / 会话流利</option>
+              <option value="Fluent">Fluent / 流利</option>
+              <option value="Professional">Professional / 工作熟练</option>
+              <option value="Intermediate">Intermediate / 中级</option>
+              <option value="Basic">Basic / 基础</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Reading</label>
+            <select id="prof-lang3-reading">
+              <option value="">— Select / leave blank —</option>
+              <option value="Conversational">Conversational</option>
+              <option value="Fluent">Fluent / 流利</option>
+              <option value="Professional">Professional / 工作熟练</option>
+              <option value="Intermediate">Intermediate / 中级</option>
+              <option value="Basic">Basic / 基础</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Writing</label>
+            <select id="prof-lang3-writing">
+              <option value="">— Select / leave blank —</option>
+              <option value="Conversational">Conversational</option>
+              <option value="Fluent">Fluent / 流利</option>
+              <option value="Professional">Professional / 工作熟练</option>
+              <option value="Intermediate">Intermediate / 中级</option>
+              <option value="Basic">Basic / 基础</option>
+            </select>
+          </div>
+          <div class="form-group full-width"><label>Speaking</label>
+            <select id="prof-lang3-speaking">
+              <option value="">— Select / leave blank —</option>
+              <option value="Conversational">Conversational</option>
+              <option value="Fluent">Fluent / 流利</option>
+              <option value="Professional">Professional / 工作熟练</option>
+              <option value="Intermediate">Intermediate / 中级</option>
+              <option value="Basic">Basic / 基础</option>
+            </select>
+          </div>
+        </div>
+
+        <h3>Base Resume (paste full text)</h3>
+        <div class="form-group full-width">
+          <textarea id="prof-resume" rows="8" placeholder="Paste your full base resume text here..."></textarea>
+        </div>
+
+        <button class="btn btn-primary btn-full" id="btn-save-profile">💾 Save Profile</button>
+        <div id="profile-status" class="status-msg"></div>
+      </div>
+    </div>
+
+    <!-- SETTINGS TAB -->
+    <div class="tab-content" id="tab-settings">
+      <div class="section">
+        <h3>Optional AI Configuration</h3>
+        <p class="hint">Without a key, Job Maid still reads your PDF locally and fills basic info and education. A key adds work experience, languages, cover letters and AI answers. After you save a key, your saved resume is read again automatically.</p>
+        <p class="hint">Easiest: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">get a Google Gemini key ↗</a> (sign in, click <b>Create API key</b>, copy, paste below). Gemini has a free tier; on the free tier Google may use what you send to improve its products. Claude keys come from <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com ↗</a> and are paid.</p>
+        <div class="form-group full-width">
+          <label>AI Provider</label>
+          <select id="set-provider">
+            <option value="gemini">Google Gemini</option>
+            <option value="claude">Anthropic Claude</option>
+          </select>
+        </div>
+        <div class="form-group full-width">
+          <label>API Key</label>
+          <input type="password" id="set-apikey" placeholder="Enter your API key">
+          <small>Stored in this Chrome profile. Sent only to your selected provider (Google Gemini or Anthropic Claude) when using AI. Resume text, profile information and job/page context may also be sent for AI tasks. Use only a provider you trust.</small>
+        </div>
+        <div class="form-group full-width">
+          <label>Model</label>
+          <input type="text" id="set-model" placeholder="Auto — newest model">
+          <small>Leave blank (recommended): Job Maid asks Google or Anthropic which models your key can use and picks the newest stable one (Gemini Flash / Claude Sonnet), so it keeps working when new versions come out. Only type a model name if you need a specific one.</small>
+        </div>
+        <button class="btn btn-primary btn-full" id="btn-save-settings">💾 Save Settings</button>
+        <button class="btn btn-secondary btn-full" id="btn-test-api">🧪 Test API Connection</button>
+        <div id="settings-status" class="status-msg"></div>
+
+        <h3 style="margin-top:16px">About</h3>
+        <p class="hint">Job Maid Public v1.0.0 — independent public-test build.<br>AI usage may incur provider charges. Review every field before submitting.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- pdf.js loader (external module — MV3 CSP blocks inline scripts) -->
+  <script type="module" src="pdf-loader.mjs"></script>
+  <script src="pdf-generator.js"></script>
+  <script src="pdf-lib.min.js"></script>
+  <script src="cover-letter-pdf.js"></script>
+  <script src="contact-fields.js"></script>
+  <script src="ai-models.js"></script>
+  <script src="resume-profile.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
