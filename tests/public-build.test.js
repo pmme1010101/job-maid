@@ -170,3 +170,25 @@ test('blank model setting picks the newest stable Gemini / Claude model', async 
   vm.runInContext(read('ai-models.js'), offline);
   assert.equal(await offline.JobMaidModels.resolve('gemini', 'k', '', true), 'gemini-flash-latest');
 });
+
+test('a busy Gemini model falls back to the next one, and busy is not a bad key', async () => {
+  const fetch = async () => ({ ok: true, json: async () => ({ models: [
+    { name: 'models/gemini-3.5-flash', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }
+  ] }) });
+  const ctx = vm.createContext({ fetch });
+  vm.runInContext(read('ai-models.js'), ctx);
+  const M = ctx.JobMaidModels;
+  const tried = [];
+  const out = await M.run('gemini', { apikey: 'k', model: '' }, '', async m => {
+    tried.push(m);
+    if (m === 'gemini-3.5-flash') throw new Error('Gemini is temporarily busy after 3 attempts.');
+    return 'OK';
+  });
+  assert.equal(out, 'OK');
+  assert.deepEqual(tried, ['gemini-3.5-flash', 'gemini-2.5-flash']);
+  assert.equal(M.isBusy(new Error('Gemini is temporarily busy after 3 attempts.')), true);
+  assert.equal(M.isBadKey(new Error('Gemini is temporarily busy after 3 attempts.')), false);
+  assert.equal(M.isBadKey(new Error('API key not valid. Please pass a valid API key.')), true);
+  await assert.rejects(M.run('gemini', { apikey: 'k', model: '' }, '', async () => { throw new Error('API key not valid'); }), /API key not valid/);
+});

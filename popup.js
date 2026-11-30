@@ -684,6 +684,7 @@ ${text}`;
     return json;
   } catch (err) {
     console.warn('parseResumeToData failed', err);
+    parseResumeToData.lastError = err;
     return null;
   }
 }
@@ -979,12 +980,18 @@ async function openAiKeySetup() {
   document.getElementById('ai-key-input')?.focus();
 }
 
+let aiReadPending = false;
+function setAiReadPending(v) { aiReadPending = !!v; refreshAiKeyCard(); }
+
 async function refreshAiKeyCard() {
   const card = document.getElementById('ai-key-card');
   if (!card) return;
   const settings = await getSettings();
   const { aiCardCollapsed } = await chrome.storage.local.get('aiCardCollapsed');
-  card.hidden = !!settings.apikey;
+  // Stay visible after a busy Gemini so the user can retry reading the resume.
+  card.hidden = !!settings.apikey && !aiReadPending;
+  const saveBtn = document.getElementById('ai-key-save');
+  if (saveBtn) saveBtn.textContent = aiReadPending ? 'Try reading my resume again' : 'Save key & read my resume';
   document.getElementById('ai-key-body').hidden = !!aiCardCollapsed;
   document.getElementById('ai-key-collapse').textContent = aiCardCollapsed ? 'Set up' : 'Not now';
 }
@@ -993,8 +1000,13 @@ async function refreshAiKeyCard() {
 async function aiReadSavedResume() {
   const { resumeText, resumeFile } = await chrome.storage.local.get(['resumeText', 'resumeFile']);
   if (!resumeText?.text || resumeText.filename !== resumeFile?.name) return { noResume: true };
+  parseResumeToData.lastError = null;
   const parsed = await parseResumeToData(resumeText.text);
-  if (!parsed) return { failed: true };
+  if (!parsed) {
+    const err = parseResumeToData.lastError;
+    if (err && JobMaidModels.isBusy(err)) throw err;
+    return { failed: true };
+  }
   await chrome.storage.local.set({ resumeData: Object.assign({ filename: resumeFile.name, savedAt: Date.now() }, parsed) });
   const filled = await fillProfileFromResume(resumeText.text, parsed);
   updateActiveResumeStatus();
@@ -1020,22 +1032,43 @@ function wireAiKeySetup() {
   saveBtn?.addEventListener('click', async () => {
     const input = document.getElementById('ai-key-input');
     const status = document.getElementById('ai-key-status');
-    const key = String(input.value || '').trim();
+    const saved = await getSettings();
+    // A key already saved while Gemini was busy: the button just retries reading.
+    const key = String(input.value || '').trim() || (aiReadPending ? String(saved.apikey || '') : '');
     if (!key) { status.textContent = 'Paste your key first.'; input.focus(); return; }
-    const settings = Object.assign({}, await getSettings(), { provider: 'gemini', apikey: key, model: '' });
+    const settings = Object.assign({}, saved, { provider: 'gemini', apikey: key, model: '' });
     saveBtn.disabled = true;
     status.textContent = '⏳ Checking your key…';
+    const busyNote = '✅ Key saved. Google\'s Gemini servers are busy right now (this happens on the free tier and is not a problem with your key). Wait a minute, then click the button again to read your resume.';
     try {
       await callAI('Reply with the single word OK.', settings);
     } catch (err) {
-      status.textContent = `⚠️ That key did not work (${err.message}). Make sure you copied the whole key.`;
       saveBtn.disabled = false;
+      if (JobMaidModels.isBusy(err) && !JobMaidModels.isBadKey(err)) {
+        await chrome.storage.local.set({ settings });
+        await loadSettings();
+        setAiReadPending(true);
+        input.value = '';
+        status.textContent = busyNote;
+        updateStatus();
+        return;
+      }
+      status.textContent = JobMaidModels.isBadKey(err)
+        ? `⚠️ Google did not accept this key. Make sure you copied the whole key. (${err.message})`
+        : `⚠️ Could not check the key: ${err.message}`;
       return;
     }
     await chrome.storage.local.set({ settings });
     await loadSettings();
     status.textContent = '✅ Key works. Reading your resume…';
-    const r = await aiReadSavedResume();
+    let r;
+    try { r = await aiReadSavedResume(); }
+    catch (err) {
+      saveBtn.disabled = false;
+      if (JobMaidModels.isBusy(err)) { setAiReadPending(true); status.textContent = busyNote; updateStatus(); return; }
+      r = { failed: true };
+    }
+    setAiReadPending(false);
     const profileStatus = document.getElementById('profile-from-resume-status');
     if (profileStatus) profileStatus.textContent = describeAiRead(r);
     input.value = '';

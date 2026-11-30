@@ -17,22 +17,24 @@
     return m ? parseFloat(m[1]) : 0;
   };
 
-  // Newest stable "gemini-<version>-flash" (no preview / lite / experimental).
-  function pickGemini(models) {
+  // Stable "gemini-<version>-flash" models, newest first (no preview / lite / experimental).
+  function rankGemini(models) {
     const ids = (models || [])
       .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
       .map(m => String(m.name || '').replace(/^models\//, ''))
       .filter(id => /^gemini-\d+(?:\.\d+)?-flash$/.test(id));
     ids.sort((a, b) => versionOf(b) - versionOf(a));
-    return ids[0] || '';
+    return ids;
   }
+  const pickGemini = models => rankGemini(models)[0] || '';
 
-  // Newest Claude model of the given family (sonnet / haiku).
-  function pickClaude(models, family) {
+  // Claude models of the given family (sonnet / haiku), newest first.
+  function rankClaude(models, family) {
     const list = (models || []).filter(m => String(m.id || '').includes(family));
     list.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
-    return list[0] ? list[0].id : '';
+    return list.map(m => m.id);
   }
+  const pickClaude = (models, family) => rankClaude(models, family)[0] || '';
 
   function storage() {
     try { return root.chrome && root.chrome.storage && root.chrome.storage.local; } catch (_) { return null; }
@@ -42,11 +44,11 @@
     if (!s) return Promise.resolve({});
     return new Promise(r => s.get(CACHE_KEY, d => r((d && d[CACHE_KEY]) || {})));
   }
-  async function writeCache(slot, model) {
+  async function writeCache(slot, list) {
     const s = storage();
     if (!s) return;
     const cache = await readCache();
-    cache[slot] = { model, at: Date.now() };
+    cache[slot] = { model: list[0], list, at: Date.now() };
     await new Promise(r => s.set({ [CACHE_KEY]: cache }, r));
   }
 
@@ -67,25 +69,40 @@
     return (await res.json()).data || [];
   }
 
-  async function resolve(provider, apikey, family, fresh) {
+  // Usable models, best first. The last entry is always a safe fallback.
+  async function candidates(provider, apikey, family, fresh) {
     const slot = provider === 'gemini' ? 'gemini' : `claude:${family || 'sonnet'}`;
     if (!fresh) {
       const hit = (await readCache())[slot];
-      if (hit && hit.model && Date.now() - hit.at < TTL_MS) return hit.model;
+      if (hit && Array.isArray(hit.list) && hit.list.length && Date.now() - hit.at < TTL_MS) return hit.list;
     }
-    let model = '';
+    let list = [];
     try {
       const models = await listModels(provider, apikey);
-      model = provider === 'gemini' ? pickGemini(models) : pickClaude(models, family || 'sonnet');
+      list = provider === 'gemini' ? rankGemini(models) : rankClaude(models, family || 'sonnet');
     } catch (_) { /* fall back below */ }
-    if (!model) return FALLBACK[slot];
-    await writeCache(slot, model);
-    return model;
+    list = list.slice(0, 3);
+    if (!list.includes(FALLBACK[slot])) list.push(FALLBACK[slot]);
+    if (list.length > 1) await writeCache(slot, list);
+    return list;
   }
 
+  async function resolve(provider, apikey, family, fresh) {
+    return (await candidates(provider, apikey, family, fresh))[0];
+  }
+
+  const errText = err => String((err && err.message) || err);
   const isMissingModel = err =>
     /not[ _]found|is not supported|does not exist|no longer available|deprecated|retired|unknown model|invalid model/i
-      .test(String((err && err.message) || err));
+      .test(errText(err));
+  // Busy servers or a used-up free quota: another model often still works.
+  const isBusy = err =>
+    /temporarily busy|overload|high demand|unavailable|try again later|quota|rate.?limit|resource.?exhausted|\b(429|503|529)\b/i
+      .test(errText(err));
+  // The key itself was rejected.
+  const isBadKey = err =>
+    /api key not valid|api_key_invalid|invalid.{0,10}(api.?key|x-api-key)|authentication|unauthori[sz]ed|permission denied|\b(401|403)\b/i
+      .test(errText(err));
 
   // Runs call(model). With Settings → Model blank, uses the newest model and
   // re-checks once if the provider says that model is gone.
@@ -100,15 +117,25 @@
         throw err;
       }
     }
-    const model = await resolve(provider, settings.apikey, family, false);
-    try { return await call(model); }
-    catch (err) {
-      if (!isMissingModel(err)) throw err;
-      const newer = await resolve(provider, settings.apikey, family, true);
-      if (newer === model) throw err;
-      return await call(newer);
+    let list = await candidates(provider, settings.apikey, family, false);
+    let refreshed = false;
+    let lastErr;
+    for (let i = 0; i < list.length; i++) {
+      try { return await call(list[i]); }
+      catch (err) {
+        lastErr = err;
+        if (isMissingModel(err) && !refreshed) {
+          // Model list is out of date: fetch it again and start over.
+          refreshed = true;
+          const fresh = await candidates(provider, settings.apikey, family, true);
+          if (fresh.join() !== list.join()) { list = fresh; i = -1; continue; }
+        }
+        if (isMissingModel(err) || isBusy(err)) continue; // try the next model
+        throw err;
+      }
     }
+    throw lastErr;
   }
 
-  root.JobMaidModels = { pickGemini, pickClaude, resolve, run, isMissingModel, FALLBACK };
+  root.JobMaidModels = { pickGemini, pickClaude, candidates, resolve, run, isMissingModel, isBusy, isBadKey, FALLBACK };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
